@@ -656,7 +656,7 @@ fn standard_token_type(scope: &str) -> Option<StandardTokenType> {
             continue;
         }
         for (word, token_type) in [("comment", Some(StandardTokenType::Comment)), ("string", Some(StandardTokenType::String)), ("regex", Some(StandardTokenType::RegEx)), ("meta.embedded", Some(StandardTokenType::Other))] {
-            if scope[start..].starts_with(word) && !is_word(start + word.len()) {
+            if bytes[start..].starts_with(word.as_bytes()) && !is_word(start + word.len()) {
                 return token_type;
             }
         }
@@ -821,6 +821,13 @@ mod tests {
     use super::*;
     use crate::Registry;
     use crate::raw::RawGrammarSource;
+
+    #[test]
+    fn non_ascii_scope_name_does_not_panic() {
+        for scope in ["meta.attribute.unrecognized.устройства.html", "meta.attribute.unrecognized.😀.html"] {
+            assert_eq!(standard_token_type(scope), None);
+        }
+    }
 
     // rscode#311: each `b` costs one scan that backtracks over the 27 `a` before it (47 ms on the Studio, under
     // Oniguruma's retry limit), so the 60 runs pass the limit long before the `{` that would open the block.
