@@ -783,7 +783,8 @@ impl Workbench {
     /// contentHoverWidget.ts `isMouseGettingCloser`: the first move sets where the mouse started, later ones may
     /// stray 4px from the closest the mouse got to the widget.
     fn mouse_getting_closer(&mut self, mouse: Point<f32>) -> bool {
-        let bounds = self.content_hover.widget_bounds.get();
+        // The measuring canvas fills the padding box; the widget also receives events on its 1px border.
+        let bounds = self.content_hover.widget_bounds.get().map(|bounds| bounds.dilate(1.));
         let Some(shown) = self.content_hover.shown.as_mut() else { return false };
         let Some(initial) = shown.initial_mouse else {
             shown.initial_mouse = Some(mouse);
