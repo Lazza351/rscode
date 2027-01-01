@@ -686,8 +686,7 @@ mod tests {
     /// NSWindow and leaves full screen (rscode#921).
     #[test]
     fn web_view_consumes_cancel_operation() {
-        let ours = EscapeConsumingWebView::class().instance_method(sel!(cancelOperation:)).expect("subclass implements cancelOperation:");
-        let inherited = WKWebView::class().instance_method(sel!(cancelOperation:)).map(|method| method.implementation());
-        assert_ne!(Some(ours.implementation()), inherited);
+        // class_copyMethodList only lists methods defined directly on the subclass.
+        assert!(EscapeConsumingWebView::class().instance_methods().iter().any(|method| method.name() == sel!(cancelOperation:)));
     }
 }
