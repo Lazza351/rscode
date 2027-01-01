@@ -224,14 +224,24 @@ define_class!(
         fn cancel_operation(&self, sender: Option<&AnyObject>) {
             // SAFETY: `fullscreenState` is a WKWebView getter, on the main thread (`thread_kind = MainThreadOnly`).
             let fullscreen = unsafe { self.fullscreenState() };
-            if fullscreen != WKFullscreenState::NotInFullscreen {
-                // SAFETY: `cancelOperation:` is an NSResponder method; forwarding to super lets WebKit's full-screen
-                // window controller exit element full screen as it does for a plain WKWebView.
-                let _: () = unsafe { msg_send![super(self), cancelOperation: sender] };
-            }
+            forward_element_escape(fullscreen, || {
+                // SAFETY: this view is main-thread-only. Start after the view to avoid calling this override
+                // again. AppKit tries the single-object action only on a responder that implements it.
+                unsafe {
+                    if let Some(next) = self.nextResponder() {
+                        next.tryToPerform_with(sel!(cancelOperation:), sender);
+                    }
+                }
+            });
         }
     }
 );
+
+fn forward_element_escape(fullscreen: WKFullscreenState, forward: impl FnOnce()) {
+    if fullscreen != WKFullscreenState::NotInFullscreen {
+        forward();
+    }
+}
 
 /// A WKWebView loading `url`, with the scheme and message handlers that answer it.
 fn web_view(resources: Rc<Resources>, url: String) -> View {
@@ -664,9 +674,19 @@ mod tests {
     use objc2::runtime::NSObject;
     use objc2::{ClassType, sel};
     use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
-    use objc2_web_kit::WKWebView;
+    use objc2_web_kit::{WKFullscreenState, WKWebView};
 
-    use super::{EscapeConsumingWebView, set_inspectable};
+    use super::{EscapeConsumingWebView, forward_element_escape, set_inspectable};
+
+    #[test]
+    fn only_element_full_screen_forwards_escape_past_the_web_view() {
+        forward_element_escape(WKFullscreenState::NotInFullscreen, || panic!("Escape would leave window full screen"));
+        for state in [WKFullscreenState::EnteringFullscreen, WKFullscreenState::InFullscreen, WKFullscreenState::ExitingFullscreen] {
+            let mut forwarded = false;
+            forward_element_escape(state, || forwarded = true);
+            assert!(forwarded);
+        }
+    }
 
     /// WKWebView on macOS 13.0 to 13.2 has no `setInspectable:`, as a plain NSObject has none: the message would raise
     /// and abort the test (rscode#351, rscode#353).
